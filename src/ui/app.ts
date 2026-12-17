@@ -11,7 +11,7 @@ import { OrderSetting, Watched } from '../storage.ts';
 import { cardHtml } from './card.ts';
 
 const WATCH_FIRST_SHOWN = 6;
-const LINK_COLOURS = ['#d1495b', '#00798c', '#e09f3e', '#5c946e', '#8e6c8a', '#3d5a80', '#c8553d', '#2a9d8f'];
+const LINK_RADIUS = 16;  // corner radius where a gutter line turns
 
 const $ = <T extends Element>(sel: string, root: ParentNode = document): T => root.querySelector<T>(sel)!;
 
@@ -112,20 +112,25 @@ export function mountApp(data: Dataset): void {
         const el = page.querySelector(`.name[data-key="${seasonOf(a).id}:${pid}"]`);
         if (!el) return null;
         const b = el.getBoundingClientRect();
-        return { x: b.left - pr.left - 5, y: b.top - pr.top + b.height / 2 };
+        /* Names are right-aligned and widen leftward when bold: leave room for that. */
+        return { x: b.left - pr.left - 6 - b.width * 0.12, y: b.top - pr.top + b.height / 2 };
       }).filter((p): p is { x: number; y: number } => p !== null);
       if (pts.length > 1) links.push({ pid, pts });
     }
     links.sort((a, b) => a.pts[0].y - b.pts[0].y);
-    const lx = cardsEl.offsetLeft - 12, r = 6;
-    gutter.innerHTML = links.map((l, i) => {
+    const lx = cardsEl.offsetLeft - 12;
+    gutter.innerHTML = links.map((l) => {
       let d = '';
       for (let j = 1; j < l.pts.length; j++) {
         const a = l.pts[j - 1], b = l.pts[j];
-        d += `M${a.x},${a.y} H${lx + r} Q${lx},${a.y} ${lx},${a.y + r} V${b.y - r} Q${lx},${b.y} ${lx + r},${b.y} H${b.x} `;
+        /* Shrink the corners when the hop is too short for the full radius. */
+        const r = Math.max(0, Math.min(LINK_RADIUS, Math.abs(b.y - a.y) / 2, a.x - lx, b.x - lx));
+        const dir = Math.sign(b.y - a.y) || 1, sweep = dir > 0 ? 0 : 1;
+        d += `M${a.x},${a.y} H${lx + r} A${r},${r} 0 0 ${sweep} ${lx},${a.y + dir * r} `
+          + `V${b.y - dir * r} A${r},${r} 0 0 ${sweep} ${lx + r},${b.y} H${b.x} `;
       }
       const dots = l.pts.map((p) => `<circle cx="${p.x}" cy="${p.y}" r="2.5"/>`).join('');
-      return `<g class="link" data-pid="${l.pid}" style="--c:${LINK_COLOURS[i % LINK_COLOURS.length]}"><path d="${d}"/>${dots}</g>`;
+      return `<g class="link" data-pid="${l.pid}"><path d="${d}"/>${dots}</g>`;
     }).join('');
     applyHighlight();
   }

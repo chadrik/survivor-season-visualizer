@@ -41,8 +41,8 @@ h1 { font: 600 30px/1.1 var(--font-head); margin: 0 0 4px; }
 .hovering .life:not(.hl), .hovering .exit:not(.hl), .hovering .voteout:not(.hl) { opacity: .2; }
 /* Cross-season links are faint until their player is highlighted. */
 .link { opacity: .45; }
-.link path { fill: none; stroke: var(--c); stroke-width: 1.4; stroke-linecap: round; }
-.link circle { fill: var(--c); }
+.link path { fill: none; stroke: var(--link); stroke-width: 1.4; stroke-linecap: round; }
+.link circle { fill: var(--link); }
 .link { transition: opacity .2s; }
 .hovering .link:not(.hl) { opacity: .12; }
 .link.hl { opacity: 1; }
@@ -207,7 +207,7 @@ body { overflow-anchor: none; } /* scroll compensation is done in JS */
 /* Theme and chart styles for the Transit Map layout (mockup B). */
 :root {
   --bg: #f4f5f7; --card: #ffffff; --ink: #1b1f24; --muted: #6b7280; --line: #e3e6ea;
-  --accent: #c92a2a; --final: #1b1f24; --grid: #f1f2f4;
+  --accent: #c92a2a; --final: #1b1f24; --grid: #f1f2f4; --link: #3d5a80;
   --font: "Helvetica Neue", Helvetica, Arial, sans-serif;
   --font-head: "Helvetica Neue", Helvetica, Arial, sans-serif;
   --radius: 6px; --card-gap: 20px;

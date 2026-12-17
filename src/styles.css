@@ -14,7 +14,7 @@ h1 { font: 600 30px/1.1 var(--font-head); margin: 0 0 4px; }
 
 #page { position: relative; max-width: 1280px; margin: 0 auto; padding: 12px 24px 96px; }
 #cards { margin-left: 72px; display: flex; flex-direction: column; gap: var(--card-gap, 28px); }
-#gutter { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 3; overflow: visible; }
+#gutter, #gutter-top { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 3; overflow: visible; }
 
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius, 14px); padding: 18px 20px 10px; scroll-margin-top: 16px; box-shadow: var(--shadow, none); }
 .card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-bottom: 4px; }
@@ -39,14 +39,18 @@ h1 { font: 600 30px/1.1 var(--font-head); margin: 0 0 4px; }
 .name:hover, .name.hl, .name:focus-visible { fill: var(--tc, var(--accent)); font-weight: 700; }
 .life, .ribbon, .exit { transition: opacity .2s; }
 .hovering .life:not(.hl), .hovering .exit:not(.hl), .hovering .voteout:not(.hl) { opacity: .2; }
-/* Cross-season links are faint until their player is highlighted. */
+/*
+ * Cross-season links are faint until their player is highlighted. The links
+ * cover the whole page, so hovering must not repaint them: #gutter fades as
+ * one layer, and #gutter-top draws a copy of the highlighted player's links.
+ */
 .link { opacity: .45; }
 .link path { fill: none; stroke: var(--link); stroke-width: 1.4; stroke-linecap: round; }
 .link circle { fill: var(--link); }
-.link { transition: opacity .2s; }
-.hovering .link:not(.hl) { opacity: .12; }
-.link.hl { opacity: 1; }
-.link.hl path { stroke-width: 3; }
+#gutter { will-change: opacity; transition: opacity .2s; }
+.hovering #gutter { opacity: .27; }
+#gutter-top .link { opacity: 1; }
+#gutter-top .link path { stroke-width: 3; }
 
 .grid { stroke: var(--grid, var(--line)); stroke-width: 1; }
 .axis text { fill: var(--muted); font-size: 10px; }
@@ -93,7 +97,7 @@ h1 { font: 600 30px/1.1 var(--font-head); margin: 0 0 4px; }
 body { overflow-anchor: none; } /* scroll compensation is done in JS */
 .pc dl > div { display: contents; }
 .name.pin { fill: var(--tc, var(--accent)); font-weight: 800; }
-.link.pin path { stroke-width: 4; }
+#gutter-top .link.pin path { stroke-width: 4; }
 .reveal-hit { fill: transparent; cursor: pointer; }
 .veil { cursor: pointer; }
 .chart:has(.reveal-hit:hover) .veil rect, .veil:hover rect { stroke: var(--accent); stroke-width: 1.5; }
@@ -201,6 +205,7 @@ body { overflow-anchor: none; } /* scroll compensation is done in JS */
 
 /* Viewer setting: row order */
 .settings { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); margin: 0 0 4px; }
+.settings-label { margin-left: 12px; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 99px; padding: 2px; background: var(--card); }
 .seg button { font: inherit; font-size: 12px; border: 0; background: transparent; color: var(--muted); padding: 3px 11px; border-radius: 99px; cursor: pointer; }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--card); font-weight: 700; }

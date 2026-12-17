@@ -84,6 +84,12 @@ _Avoid_: Row (the name column's line, which a Lifeline can leave after a swap)
 **Order**:
 The viewer's choice of how Lanes are arranged within each Tribe: Stable lanes (by first name, the default), Fixed lanes (Stable lanes that never change, so a swap shows only as a change of Tribe colour) or Longest-lasting first.
 
+**Link**:
+The line that joins a Returning player's Appearances, from one Season card to the next.
+
+**Link style**:
+The viewer's choice of where each Link starts: Exit to name (the default: at the end of the Lifeline, running around the right side and under the card, so that the Lifeline and Link read as one line; in a Season that is not Watched, at the start of the Lifeline, marked with a dot) or Name to name (at the player's name, running down the left side). Both end at the player's name in the later Season.
+
 **Active season**:
 The Season the viewer is reading now: the season card under the reading line as they scroll. The player card follows it.
 

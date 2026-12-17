@@ -131,7 +131,10 @@ function nameText(a: Appearance, s: Season, x: number, y: number): string {
     `style="--tc:${strokeColour(s.tribes[startingTribe(a)])}" x="${x}" y="${y}" text-anchor="end" dominant-baseline="central">${esc(a.name)}</text>`;
 }
 
-/* Exit icon. A finalist's jury vote count sits beside it; a juror's vote is in the tooltip. */
+/*
+ * Exit icon. A finalist's jury vote count sits beside it; a juror's vote is in
+ * the tooltip. data-end marks where the player's cross-season link starts.
+ */
 function exitMark(a: Appearance, s: Season, x: number, y: number): string {
   const r = 8.5;
   const jurors = s.cast.filter((j) => j.juryVote).length;
@@ -141,7 +144,7 @@ function exitMark(a: Appearance, s: Season, x: number, y: number): string {
   if (votedFor) tip += ` · Jury vote: ${esc(votedFor)}`;
   const count = a.juryVotes === null ? '' :
     `<text class="jury-count" x="${r + 5}" y="0.5" dominant-baseline="central">${a.juryVotes} vote${a.juryVotes === 1 ? '' : 's'}</text>`;
-  return `<g class="exit${a.winner ? ' winner' : ''}" data-pid="${a.pid}" data-tip="${esc(a.name)}|${tip}" transform="translate(${x},${y})">` +
+  return `<g class="exit${a.winner ? ' winner' : ''}" data-pid="${a.pid}" data-end="${s.id}:${a.pid}" data-tip="${esc(a.name)}|${tip}" transform="translate(${x},${y})">` +
     `<circle r="${r}"/><text font-size="${(r * 1.1).toFixed(1)}" text-anchor="middle" dominant-baseline="central" y="0.5">${EXIT_ICONS[a.exit.kind]}</text>${count}</g>`;
 }
 

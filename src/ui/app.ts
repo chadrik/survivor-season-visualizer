@@ -7,7 +7,7 @@ import { ORDERS, type Order } from '../layout.ts';
 import { renderSeason } from '../render.ts';
 import { backstorySeasons, buildIndex } from '../season.ts';
 import { esc, wikiUrl } from '../format.ts';
-import { OrderSetting, Watched } from '../storage.ts';
+import { LINK_STYLES, LinkSetting, OrderSetting, Watched, type LinkStyle } from '../storage.ts';
 import { cardHtml } from './card.ts';
 
 const WATCH_FIRST_SHOWN = 6;
@@ -19,6 +19,8 @@ export function mountApp(data: Dataset): void {
   const page = $<HTMLElement>('#page');
   const cardsEl = $<HTMLElement>('#cards');
   const gutter = $<SVGSVGElement>('#gutter');
+  const gutterTop = $<SVGSVGElement>('#gutter-top');
+  const linkSvg = new Map<string, string>();  // each returning player's link: path and dots
   const panel = $<HTMLElement>('#player');
   const index = $<HTMLElement>('#index');
   const ix = buildIndex(data);
@@ -30,6 +32,7 @@ export function mountApp(data: Dataset): void {
   const expanded = new Set<string>();  // seasons whose Watch first list was expanded
 
   let order: Order = OrderSetting.get();
+  let linkStyle: LinkStyle = LinkSetting.get();
   let pinned: string | null = null;
   let hovered: string | null = null;
   let activeId: string | null = null;
@@ -97,41 +100,99 @@ export function mountApp(data: Dataset): void {
   /* ---------- cross-season links ---------- */
 
   /*
-   * One line per returning player, joining each of their appearances. All
-   * lines share one track and may overlap: only one player is highlighted at
-   * a time, and the highlighted line is drawn on top.
+   * One line per returning player, joining each of their appearances. The
+   * Link style sets where each hop starts:
+   *  - names: at the player's name; the line runs down the left side.
+   *  - exits: at the end of the player's lifeline, so that it reads as one
+   *    continuous line. In a season that is not revealed, the exit is hidden,
+   *    so the line starts with a dot where the lifeline begins instead. It runs right to a track beside the cards, down the
+   *    right side, through the gap below the card, then down the left side.
+   * Both end at the player's name in the later season. All lines share these
+   * tracks and may overlap: only one player is highlighted at a time, and the
+   * highlighted line is drawn on top.
    */
+  interface Stop {
+    x: number; y: number;          // where the line meets the name
+    ex: number; ey: number;        // where the line leaves the lifeline
+    hidden: boolean;               // the season is not revealed, so there is no exit to leave from
+    top: number; bottom: number;   // the season card
+    gapAbove: number; gapBelow: number;  // middle of the gap above and below the card
+  }
+  function stopFor(key: string, pr: DOMRect): Stop | null {
+    const name = page.querySelector(`.name[data-key="${key}"]`);
+    const card = name?.closest<HTMLElement>('.card');
+    if (!name || !card) return null;
+    const b = name.getBoundingClientRect(), c = card.getBoundingClientRect();
+    const view = card.querySelector('.scroller')!.getBoundingClientRect();
+    const names = card.querySelector('.names-col')!.getBoundingClientRect();
+    /* Only a revealed season has an exit to start from; in a hidden one, start where the lifeline begins. */
+    const end = card.querySelector(`[data-end="${key}"]`)?.getBoundingClientRect();
+    const y = b.top + b.height / 2;
+    /* Keep the start inside the visible part of a timeline that scrolls sideways. */
+    const ex = end ? Math.min(Math.max(end.right + 4, names.right), view.right) : names.right + 6;
+    const prev = card.previousElementSibling?.getBoundingClientRect();
+    const next = card.nextElementSibling?.getBoundingClientRect();
+    return {
+      /* Names are right-aligned and widen leftward when bold: leave room for that. */
+      x: b.left - pr.left - 6 - b.width * 0.12, y: y - pr.top,
+      ex: ex - pr.left, ey: (end ? end.top + end.height / 2 : y) - pr.top, hidden: !end,
+      top: c.top - pr.top, bottom: c.bottom - pr.top,
+      gapAbove: (prev ? (prev.bottom + c.top) / 2 : c.top - 10) - pr.top,
+      gapBelow: (next ? (c.bottom + next.top) / 2 : c.bottom + 10) - pr.top,
+    };
+  }
+
   function drawGutter(): void {
     const pr = page.getBoundingClientRect();
-    gutter.setAttribute('width', String(pr.width));
-    gutter.setAttribute('height', String(pr.height));
-    const links: { pid: string; pts: { x: number; y: number }[] }[] = [];
+    for (const g of [gutter, gutterTop]) {
+      g.setAttribute('width', String(pr.width));
+      g.setAttribute('height', String(pr.height));
+    }
+    const links: { pid: string; stops: Stop[] }[] = [];
     for (const [pid, apps] of ix.appearances) {
       if (apps.length < 2) continue;
-      const pts = apps.map((a) => {
-        const el = page.querySelector(`.name[data-key="${seasonOf(a).id}:${pid}"]`);
-        if (!el) return null;
-        const b = el.getBoundingClientRect();
-        /* Names are right-aligned and widen leftward when bold: leave room for that. */
-        return { x: b.left - pr.left - 6 - b.width * 0.12, y: b.top - pr.top + b.height / 2 };
-      }).filter((p): p is { x: number; y: number } => p !== null);
-      if (pts.length > 1) links.push({ pid, pts });
+      const stops = apps.map((a) => stopFor(`${seasonOf(a).id}:${pid}`, pr)).filter((p): p is Stop => p !== null);
+      if (stops.length > 1) links.push({ pid, stops });
     }
-    links.sort((a, b) => a.pts[0].y - b.pts[0].y);
-    const lx = cardsEl.offsetLeft - 12;
-    gutter.innerHTML = links.map((l) => {
+    links.sort((a, b) => a.stops[0].y - b.stops[0].y);
+    const cr = cardsEl.getBoundingClientRect();
+    const lx = cr.left - pr.left - 12, rx = cr.right - pr.left + 9;
+    /* Shrink a corner when the room for it is shorter than the full radius. */
+    const fit = (...room: number[]) => Math.max(0, Math.min(LINK_RADIUS, ...room));
+    linkSvg.clear();
+    for (const l of links) {
       let d = '';
-      for (let j = 1; j < l.pts.length; j++) {
-        const a = l.pts[j - 1], b = l.pts[j];
-        /* Shrink the corners when the hop is too short for the full radius. */
-        const r = Math.max(0, Math.min(LINK_RADIUS, Math.abs(b.y - a.y) / 2, a.x - lx, b.x - lx));
-        const dir = Math.sign(b.y - a.y) || 1, sweep = dir > 0 ? 0 : 1;
-        d += `M${a.x},${a.y} H${lx + r} A${r},${r} 0 0 ${sweep} ${lx},${a.y + dir * r} `
-          + `V${b.y - dir * r} A${r},${r} 0 0 ${sweep} ${lx + r},${b.y} H${b.x} `;
+      for (let j = 1; j < l.stops.length; j++) {
+        const a = l.stops[j - 1], b = l.stops[j];
+        if (linkStyle === 'names') {
+          const dir = Math.sign(b.y - a.y) || 1, sweep = dir > 0 ? 0 : 1;
+          const r = fit(Math.abs(b.y - a.y) / 2, a.x - lx, b.x - lx);
+          d += `M${a.x},${a.y} H${lx + r} A${r},${r} 0 0 ${sweep} ${lx},${a.y + dir * r} `
+            + `V${b.y - dir * r} A${r},${r} 0 0 ${sweep} ${lx + r},${b.y} H${b.x} `;
+          continue;
+        }
+        const dir = Math.sign(b.top - a.top) || 1;
+        const yg = dir > 0 ? a.gapBelow : a.gapAbove;
+        /* Right side turns clockwise going down; left side turns anticlockwise. */
+        const cw = dir > 0 ? 1 : 0, ccw = 1 - cw;
+        const r1 = fit(rx - a.ex, Math.abs(yg - a.ey) / 2), r2 = fit(Math.abs(b.y - yg) / 2, b.x - lx);
+        d += `M${a.ex},${a.ey} H${rx - r1} A${r1},${r1} 0 0 ${cw} ${rx},${a.ey + dir * r1} `
+          + `V${yg - dir * r1} A${r1},${r1} 0 0 ${cw} ${rx - r1},${yg} `
+          + `H${lx + r2} A${r2},${r2} 0 0 ${ccw} ${lx},${yg + dir * r2} `
+          + `V${b.y - dir * r2} A${r2},${r2} 0 0 ${ccw} ${lx + r2},${b.y} H${b.x} `;
       }
-      const dots = l.pts.map((p) => `<circle cx="${p.x}" cy="${p.y}" r="2.5"/>`).join('');
-      return `<g class="link" data-pid="${l.pid}"><path d="${d}"/>${dots}</g>`;
-    }).join('');
+      /*
+       * A dot marks each end of a line at a name. With exits, a line that
+       * leaves a hidden season starts with a dot too, like one that arrives.
+       */
+      const at = (x: number, y: number) => `<circle cx="${x}" cy="${y}" r="2.5"/>`;
+      const dots = linkStyle === 'names'
+        ? l.stops.map((p) => at(p.x, p.y)).join('')
+        : l.stops.slice(1).map((p) => at(p.x, p.y)).join('')
+          + l.stops.slice(0, -1).filter((p) => p.hidden).map((p) => at(p.ex, p.ey)).join('');
+      linkSvg.set(l.pid, `<path d="${d}"/>${dots}`);
+    }
+    gutter.innerHTML = [...linkSvg.values()].map((svg) => `<g class="link">${svg}</g>`).join('');
     applyHighlight();
   }
 
@@ -145,9 +206,9 @@ export function mountApp(data: Dataset): void {
     page.querySelectorAll('.hl, .pin').forEach((e) => e.classList.remove('hl', 'pin'));
     if (hovered) page.querySelectorAll(`[data-pid="${hovered}"]`).forEach((e) => e.classList.add('hl'));
     if (pinned) page.querySelectorAll(`[data-pid="${pinned}"]`).forEach((e) => e.classList.add('hl', 'pin'));
-    /* Gutter lines overlap: draw the highlighted ones last so they sit on top. */
-    gutter.querySelectorAll('.link.pin').forEach((e) => gutter.append(e));
-    gutter.querySelectorAll('.link.hl:not(.pin)').forEach((e) => gutter.append(e));
+    /* Copies of the highlighted links sit on top of the faded ones; the hovered player above the pinned one. */
+    const top = (pid: string | null, cls: string) => (pid && linkSvg.has(pid) ? `<g class="link ${cls}">${linkSvg.get(pid)}</g>` : '');
+    gutterTop.innerHTML = top(pinned, 'pin') + (hovered !== pinned ? top(hovered, '') : '');
     for (const sec of cardsEl.children) sec.classList.toggle('is-active', !!pinned && sec.id === activeId);
   }
 
@@ -320,7 +381,7 @@ export function mountApp(data: Dataset): void {
 
   /* ---------- order setting ---------- */
 
-  const orderButtons = document.querySelectorAll<HTMLButtonElement>('.seg button');
+  const orderButtons = document.querySelectorAll<HTMLButtonElement>('.seg button[data-order]');
   const syncOrder = () => orderButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.order === order)));
   orderButtons.forEach((b) => b.addEventListener('click', () => {
     order = ORDERS.find((o) => o === b.dataset.order) ?? 'lanes';
@@ -329,6 +390,18 @@ export function mountApp(data: Dataset): void {
     drawAll();
   }));
   syncOrder();
+
+  /* ---------- link style setting ---------- */
+
+  const linkButtons = document.querySelectorAll<HTMLButtonElement>('.seg button[data-links]');
+  const syncLinks = () => linkButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.links === linkStyle)));
+  linkButtons.forEach((b) => b.addEventListener('click', () => {
+    linkStyle = LINK_STYLES.find((l) => l === b.dataset.links) ?? 'exits';
+    LinkSetting.set(linkStyle);
+    syncLinks();
+    drawGutter();
+  }));
+  syncLinks();
 
   /* ---------- start ---------- */
 
@@ -344,4 +417,10 @@ export function mountApp(data: Dataset): void {
     if (w !== lastW) { lastW = w; drawAll(); } else drawGutter();
   }).observe(cardsEl);
   document.fonts?.ready.then(drawGutter);
+  /* With exits, links start at the end of a lifeline, which moves when a timeline scrolls sideways. */
+  let gutterFrame = 0;
+  cardsEl.addEventListener('scroll', () => {
+    if (linkStyle !== 'exits') return;
+    gutterFrame ||= requestAnimationFrame(() => { gutterFrame = 0; drawGutter(); });
+  }, { capture: true, passive: true });
 }

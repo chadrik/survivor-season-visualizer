@@ -337,9 +337,11 @@ export function mountApp(data: Dataset): void {
   drawAll();
   activeId = seasonAtReadingLine();
   renderIndex();
+  /* A new width re-lays out the charts. A new height (e.g. a Watch first list
+     that wraps onto another line) only moves the names, so redraw the links. */
   new ResizeObserver(() => {
     const w = cardsEl.clientWidth;
-    if (w !== lastW) { lastW = w; drawAll(); }
+    if (w !== lastW) { lastW = w; drawAll(); } else drawGutter();
   }).observe(cardsEl);
   document.fonts?.ready.then(drawGutter);
 }
